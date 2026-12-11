@@ -17,6 +17,6 @@
     "node": ">=22.12"
   },
   "dependencies": {
-    "heic2any": "^0.0.4"
+    "heic-to": "1.6.7"
   }
 }
