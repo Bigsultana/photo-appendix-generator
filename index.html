@@ -459,7 +459,7 @@
             ><span>Report date</span
             ><input id="reportDate" type="text" /></label
           ><label
-            ><span>Output name</span
+            ><span>Output name (Word, HTML and CSV)</span
             ><input id="outputName" type="text" value="Photo_Appendix"
           /></label>
         </fieldset>
@@ -594,6 +594,7 @@
         seen: new Set(),
         logo: null,
         lastHtml: "",
+        lastPdfTitle: "",
         lastLocation: null,
         processing: false,
       };
@@ -1098,6 +1099,7 @@
           state.seen.clear();
           state.lastLocation = null;
           state.lastHtml = "";
+          state.lastPdfTitle = "";
           els.previewFrame.removeAttribute("srcdoc");
           els.preview.classList.remove("open");
           render();
@@ -1113,7 +1115,12 @@
           return;
         }
         setStatus("Preparing professional appendix preview...", "warn");
+        const printTitle = pdfTitle(
+          els.projectName.value,
+          els.reportDate.value,
+        );
         state.lastHtml = await buildHtml();
+        state.lastPdfTitle = printTitle;
         els.preview.classList.add("open");
         els.previewFrame.srcdoc = state.lastHtml;
         setStatus("Export preview ready.", "ok");
@@ -1248,14 +1255,33 @@
         return `<article class="card"><div class="card-head">Photo ${n}</div><div class="imgbox"><img src="${img}" alt=""></div><div class="text"><p class="cap">${esc(p.caption).replace(/\n/g, "<br>")}</p>${rows ? `<table class="mt">${rows}</table>` : ""}</div></article>`;
       }
       function printPreview() {
+        if (!state.lastHtml) return;
         const w = window.open("", "_blank");
         if (w) {
           w.document.write(state.lastHtml);
           w.document.close();
+          w.document.title = state.lastPdfTitle;
           setTimeout(() => w.print(), 700);
-        } else if (els.previewFrame.contentWindow) {
-          els.previewFrame.contentWindow.print();
+          return;
         }
+
+        const frame = els.previewFrame.contentWindow;
+        if (!frame) return;
+        const previewDocument = frame.document;
+        const appTitle = document.title;
+        const previewTitle = previewDocument.title;
+        // When printing an iframe, Chromium can take the job title from the tab.
+        document.title = state.lastPdfTitle;
+        previewDocument.title = state.lastPdfTitle;
+        frame.addEventListener(
+          "afterprint",
+          () => {
+            document.title = appTitle;
+            previewDocument.title = previewTitle;
+          },
+          { once: true },
+        );
+        frame.print();
       }
       function downloadBlob(blob, name) {
         const url = URL.createObjectURL(blob);
@@ -1306,6 +1332,15 @@
           }),
           safeName() + "_GPS.csv",
         );
+      }
+      function pdfTitle(project, date) {
+        const parts = [project, date].map((part) =>
+          part.trim()
+            .replace(/[<>:"/\\|?*\u0000-\u001f]+/g, "-")
+            .replace(/\s+/g, " ")
+            .replace(/^[. -]+|[. -]+$/g, ""),
+        );
+        return parts.filter(Boolean).join(" - ") || "Photo Appendix";
       }
       function safeName() {
         return (
